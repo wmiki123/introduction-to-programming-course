@@ -1,12 +1,13 @@
 """Read the full Nevada Geodetic Laboratory daily position file for POMM."""
 
 import pandas as pd
+from pandas import to_datetime
 
 from station_offset import AFTER_DATE, BEFORE_DATE, EVENT_DATE, LAB_DIR
 from station_offset import estimate_offset, plot_time_series
 
 
-INPUT_PATH = LAB_DIR / "data" / "POMM.NA.tenv3"
+INPUT_PATH = LAB_DIR / "data" / "homework.inf.file.tenv3"
 RESULTS_DIR = LAB_DIR / "results"
 REFERENCE_DATE = "2004-09-27"
 ZOOM_START = "2004-07-01"
@@ -21,25 +22,31 @@ FIELD_NAMES = ["station_id", "mjd", "reference_lon", "east_base_m", "east_part_m
 
 def read_tenv3(input_path):
     """Read the selected fields and add a calendar date column."""
+    df = pd.read_fwf(input_path, colspecs=COLSPECS, names=FIELD_NAMES, skiprows=1)
+    df["date"] = pd.to_datetime(df["mjd"], unit="D", origin="1858-11-17")
     # D1. Read the file with pd.read_fwf. look up read_fwf options colspecs, names, and use skiprows=1
     # Add date and sort by that column. use pandas .to_datetime on the "mjd" FIELD_NAMES, and use
     # options unit="D", origin="1858-11-17"
-    return pd.DataFrame()
+    df = df.sort_values("date").reset_index(drop=True)
+    return df
 
 
 def relative_positions(daily, reference_date):
     """Return date, east_mm, and north_mm relative to the chosen day."""
     positions = daily.copy()
     # D2. Add the integer and fractional parts for each component (positions["east_base_m"] and positions["east_part_m"]).
-
+    east_m = positions["east_base_m"] + positions["east_part_m"]
+    north_m = positions["north_base_m"] + positions["north_part_m"]
 
     # Select the reference row (reference = positions.loc[] on pd.Timestamp(reference_date)). 
-
+    ref_wiersz = positions.loc[positions["date"] == pd.Timestamp(reference_date)].iloc[0]
 
     # Subtract its position and convert to millimeters.
-    reference_row = reference.iloc[0]
-    positions["east_mm"] = 
-    positions["north_mm"] = 
+    ref_east_m = ref_wiersz["east_base_m"] + ref_wiersz["east_part_m"]
+    ref_north_m = ref_wiersz["north_base_m"] + ref_wiersz["north_part_m"]
+
+    positions["east_mm"] = (east_m - ref_east_m) * 1000
+    positions["north_mm"] = (north_m - ref_north_m) * 1000
     return positions[["date", "east_mm", "north_mm"]]
 
 
@@ -68,7 +75,7 @@ def main():
 
     # D3. Select the dates using pd.Timestamp() from ZOOM_START through ZOOM_END.
     # fill in the [] below. use .between() on your pd.Timestamp() start and end points
-    zoom = positions.loc[] 
+    zoom = positions.loc[positions["date"].between(pd.Timestamp(ZOOM_START), pd.Timestamp(ZOOM_END))]
     if zoom.empty:
         print("Complete D3 to plot the earthquake window.")
         return
@@ -76,11 +83,14 @@ def main():
         zoom, "POMM", EVENT_DATE, RESULTS_DIR / "POMM_zoom.png",
         reference_date=REFERENCE_DATE,
     )
-
     # D4. Write the zoom table to results/POMM_zoom.csv without its index.
-
+    zoom.to_csv(RESULTS_DIR / "POMM_zoom.csv", index=False)
     
     # Reuse estimate_offset with BEFORE_DATE and AFTER_DATE and print the two values.
+    offset_before, offset_after = estimate_offset(
+        positions, BEFORE_DATE, AFTER_DATE
+    )
+    print(offset_before, offset_after)
 
 
 if __name__ == "__main__":
